@@ -1,5 +1,3 @@
-# Zepto Analytics Take-Home Project
-
 Three independent modules in one repository:
 
 | Module | Path | What it does |
@@ -9,6 +7,4 @@ Three independent modules in one repository:
 
 See each module's own README for install/run instructions and design notes.
 
-## Repo workflow
 
-This repo was built on a feature branch (`feature/pipeline-fixes`) with multiple commits, then merged back into `main` — see `git log --graph --oneline --all`.
