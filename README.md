@@ -1,6 +1,6 @@
 # Zepto Analytics Take-Home Project
 
-Two independent modules in one repository:
+Three independent modules in one repository:
 
 | Module | Path | What it does |
 |---|---|---|
