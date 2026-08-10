@@ -1,0 +1,4 @@
+model,accuracy,precision,recall,f1,auc,confusion_matrix
+LogisticRegression,1.0,1.0,1.0,1.0,1.0,"[[110, 0], [0, 68]]"
+DecisionTree,1.0,1.0,1.0,1.0,1.0,"[[110, 0], [0, 68]]"
+RandomForest,1.0,1.0,1.0,1.0,1.0,"[[110, 0], [0, 68]]"
