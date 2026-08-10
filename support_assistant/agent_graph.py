@@ -82,7 +82,7 @@ def generate_llm_json_with_retry(client,prompt:str, model:str, max_retries:int=3
             parsed_output = json.loads(llm_output)
             return parsed_output
         except (json.JSONDecodeError, ValidationError) as e:
-            if attempt < max_retries :
+            if attempt < max_retries -1: 
                 current_prompt = (
                     f"The previous output was invalid JSON or did not conform to the schema. "
                     f"Please correct it and return valid JSON only.\n\n"
