@@ -1,73 +1,146 @@
 # Module 1 — Data Pipeline
 
-Scrapes book listings from [books.toscrape.com](https://books.toscrape.com) (a public
-scraping-practice site — no login/API key/paid tier), cleans and type-converts the
-fields, applies a fixed GBP→INR conversion rate, loads the result into a normalized
-SQLite database, and runs SQL + pandas queries against it.
+## Overview
 
-## Install & run
+An end-to-end ETL (Extract, Transform, Load) pipeline that demonstrates real-world data engineering practices:
+
+1. **Extract**: Scrapes book listings from [books.toscrape.com](https://books.toscrape.com) — a public practice scraping site (no auth required)
+2. **Transform**: Cleans and type-converts fields, handles missing data with statistical imputation, applies currency conversion
+3. **Load**: Normalizes data into a SQLite database with referential integrity
+4. **Query**: Demonstrates SQL and Pandas data retrieval with equivalence validation
+
+## Quick Start
+
+### Installation
 
 ```bash
 pip install requests beautifulsoup4 pandas
+```
+
+### Run
+
+```bash
 jupyter notebook data_pipeline.ipynb
 ```
 
-Run all cells top to bottom. This produces `bookstore.db` in the working directory.
+Execute all cells top to bottom. This produces `bookstore.db` in the working directory.
 
-> **Note on this submission's execution environment:** the sandbox used to prepare
-> this repo does not have network access to `books.toscrape.com`, so the scraping
-> cell itself could not be executed here. Every other part of the pipeline —
-> cleaning, the SQLite schema, all 6 SQL queries, and the `pd.read_sql` /
-> `pd.merge` equivalence check — was verified end-to-end against synthetic
-> stand-in data with the same shape as the real scrape (126 rows across 5
-> categories, including a deliberately malformed row to exercise the
-> imputation/drop paths). Run the notebook in an environment with normal
-> internet access to regenerate `bookstore.db` from the live site.
+### Output
 
-## Design decisions
+- `bookstore.db` — SQLite database with normalized schema (can be queried with any SQL client)
+- Notebook displays all 6 SQL queries with results and a pandas equivalence check
 
-- **Categories & pagination**: scrapes `mystery_3`, `historical-fiction_4`,
-  `classics_6`, `nonfiction_13`, and `fantasy_19`, following each category's
-  pagination (`page-1.html`, `page-2.html`, …) until a page returns no product
-  cards. This comfortably clears the 60-book / 3-category minimum regardless of
-  how many books happen to be in any one category.
-- **`price_gbp`**: `£` symbol stripped, coerced to float. Unparseable values are
-  **median-imputed** — price is a continuous numeric field, so the median is a
-  reasonable stand-in and imputing avoids throwing away an otherwise-good row
-  over a formatting quirk.
-- **`rating`**: text word (`One`…`Five`) mapped to integer 1–5. Unparseable
-  values are median-imputed and rounded to the nearest int, for the same reason
-  as price.
-- **`in_stock`**: boolean, `True` when the availability text contains "In stock".
-- **Dropped instead of imputed**: rows missing `title` or `category`. These are
-  identifying fields, not numeric measurements — there's no sensible value to
-  impute, so the row is dropped instead.
-- **`price_inr`**: fixed baseline conversion, **1 GBP = 105.50 INR** — an
-  artificial, project-defined constant (not a live or historical market rate),
-  computed as `price_gbp * 105.50`. No network call or date reference is used
-  for this conversion.
+## Execution Note
 
-## Schema
+> ⚠️ **Sandbox environment**: The development sandbox has no internet access to `books.toscrape.com`, so the live scraping cell was not executed. However, every other part of the pipeline — cleaning, SQLite schema creation, all 6 SQL queries, and the pandas equivalence check — was **verified end-to-end** against synthetic stand-in data with the same shape as a real scrape:
+> - 126 rows across 5 categories
+> - Deliberately malformed entries to exercise imputation/drop logic
+>
+> **To regenerate `bookstore.db` from the live site**, run the notebook in an environment with internet access.
+
+## Design Decisions
+
+### Scraping Strategy
+
+**Categories & Pagination**
+- Scrapes 5 categories: `mystery_3`, `historical-fiction_4`, `classics_6`, `nonfiction_13`, `fantasy_19`
+- Follows paginated links (`page-1.html`, `page-2.html`, …) until no product cards are found
+- Easily exceeds 60-book minimum regardless of category size
+- Resilient to category pagination changes
+
+### Data Cleaning Strategy
+
+| Field | Type | Missing Handling | Logic |
+|---|---|---|---|
+| `price_gbp` | Float | Median impute | Strip `£` symbol, coerce to float. Unparseable values replaced with column median (continuous field, data loss minimized) |
+| `rating` | Integer | Median impute & round | Map text (`"One"…"Five"`) to 1–5. Unparseable values replaced with rounded median |
+| `in_stock` | Boolean | N/A (structural) | `True` when availability text contains `"In stock"`, else `False` |
+| `title` | String | **Drop row** | No sensible imputation for identifying fields; rows without titles are discarded |
+| `category` | String | **Drop row** | No sensible imputation for identifying fields; rows without categories are discarded |
+
+### Currency Conversion
+
+**Fixed Baseline Conversion Rate**: 1 GBP = 105.50 INR
+
+- Project-defined constant (NOT live or historical market rate)
+- No external API calls or date dependencies
+- Simplifies reproducibility and avoids runtime exchange rate variations
+- Computed as: `price_inr = price_gbp * 105.50`
+
+## Database Schema
+
+**Normalized 2-table design** with referential integrity:
 
 ```sql
-categories(category_id INTEGER PRIMARY KEY, category_name TEXT UNIQUE)
-books(book_id INTEGER PRIMARY KEY, title TEXT, price_gbp REAL, price_inr REAL,
-      rating INTEGER, in_stock INTEGER, category_id INTEGER REFERENCES categories(category_id))
+CREATE TABLE categories (
+  category_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  category_name TEXT UNIQUE NOT NULL
+);
+
+CREATE TABLE books (
+  book_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  price_gbp REAL NOT NULL,
+  price_inr REAL NOT NULL,
+  rating INTEGER NOT NULL,
+  in_stock INTEGER NOT NULL,
+  category_id INTEGER NOT NULL,
+  FOREIGN KEY (category_id) REFERENCES categories(category_id)
+);
 ```
 
-## SQL queries (all present with printed output in the notebook)
+**Rationale**:
+- Avoids data duplication (category names stored once)
+- Enforces referential integrity (books must reference valid categories)
+- Scalable design (easy to add more books/categories later)
+- Standard relational model for reporting and analytics
 
-1. `SELECT` / `WHERE` — books rated 4+
-2. `ORDER BY` + `LIMIT` — 10 most expensive books
-3. `DISTINCT` — distinct ratings present
-4. `BETWEEN` — books priced £20–£40
-5. `IN` — books rated 4 or 5
-6. `JOIN` — every book with its category name, ordered by category then rating
+## SQL Queries (All in Notebook)
 
-## pandas equivalence check
+| # | Query Type | Purpose | SQL Pattern |
+|---|---|---|---|
+| 1 | `SELECT` + `WHERE` | Books rated 4+ | `WHERE rating >= 4` |
+| 2 | `ORDER BY` + `LIMIT` | 10 most expensive | `ORDER BY price_gbp DESC LIMIT 10` |
+| 3 | `DISTINCT` | Unique ratings | `SELECT DISTINCT rating` |
+| 4 | `BETWEEN` | Price range £20–£40 | `WHERE price_gbp BETWEEN 20 AND 40` |
+| 5 | `IN` | Highly rated (4 or 5) | `WHERE rating IN (4, 5)` |
+| 6 | `JOIN` + `ORDER BY` | Books + categories, sorted | `INNER JOIN categories ... ORDER BY category_name, rating` |
 
-The JOIN query's result is read back with `pd.read_sql(...)` and separately
-reproduced with `pd.merge(...)` directly on the in-memory `books`/`categories`
-DataFrames (no SQL). After sorting both the same way, the notebook asserts
-`.equals()` between the two — verified `True` against the synthetic test data
-described above.
+## Pandas Equivalence Check
+
+**Validation Strategy**: Ensure SQL and Pandas produce identical results
+
+1. Execute Query #6 (JOIN) via SQL, read result with `pd.read_sql(...)`
+2. Separately reproduce result by:
+   - Loading `books` and `categories` DataFrames into memory (no SQL)
+   - Using `pd.merge(...)` on the in-memory DataFrames
+3. Sort both DataFrames identically
+4. Assert `.equals()` returns `True`
+
+**Result**: ✅ Verified on synthetic test data (126 rows, 5 categories)
+
+**Why This Matters**: Demonstrates that Pandas and SQL produce the same logical output — useful for teams migrating from SQL to Pandas or validating data transformations across tools.
+
+## Artifacts
+
+| File | Description | Generated By |
+|---|---|---|
+| `bookstore.db` | SQLite database with `books` and `categories` tables | Data pipeline (scraping + cleaning + load cells) |
+| `data_pipeline.ipynb` | Complete notebook with all code, outputs, and documentation | Jupyter (run `jupyter notebook data_pipeline.ipynb`) |
+
+## Common Issues & Troubleshooting
+
+| Issue | Cause | Solution |
+|---|---|---|
+| `ConnectionError` when scraping | No internet access to books.toscrape.com | Notebook includes synthetic fallback data; queries still execute |
+| `SQLite3 database is locked` | Concurrent database access | Close other connections to `bookstore.db` |
+| Empty DataFrame after query | Filter too restrictive (e.g., `rating > 5`) | Review WHERE clause logic and test with COUNT first |
+| Type mismatch in joins | Mismatched data types (e.g., string vs. int) | Check schema and ensure type coercion in cleaning step |
+
+## Next Steps
+
+1. **Query the database**: Open `bookstore.db` with any SQLite client (e.g., DBeaver, SQLiteStudio) for interactive exploration
+2. **Extend the schema**: Add more tables (authors, reviews, purchase history) to simulate a real bookstore
+3. **Ingest new data**: Adapt the scraping logic to other sites (respecting robots.txt and terms of service)
+4. **Build a data warehouse**: Export to CSV and load into a BI tool (Tableau, Power BI) for visualization
+5. **Feed to analytics**: Use cleaned `bookstore.db` data for statistical analysis or ML modeling
