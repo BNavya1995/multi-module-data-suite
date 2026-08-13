@@ -217,21 +217,5 @@ Each module has independent requirements. See the individual README files for sp
 
 **Network errors in data_pipeline** → Works offline with committed synthetic data, but requires internet to scrape live site
 
-## Contributing
-
-Feel free to:
-- Extend each module with new features
-- Swap models, retrievers, or embeddings
-- Add more policy documents to the support assistant
-- Adapt the pipeline to other datasets
-
-## License
-
-This project is provided as-is for educational and demonstration purposes.
-
----
-
-**Last Updated:** 2026-08-13  
-**Status:** All modules functional and tested end-to-end
 
 
